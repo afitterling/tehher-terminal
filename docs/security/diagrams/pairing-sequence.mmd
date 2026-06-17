@@ -1,0 +1,32 @@
+sequenceDiagram
+    autonumber
+    participant P as iPhone (Termctl)
+    participant M as mDNS / Bonjour
+    participant A as Agent (Go)
+
+    Note over A: On start: generate self-signed ECDSA P-256 cert,<br/>6-digit pairing code, load tokens.json
+    A->>M: advertise _termctl._tcp  [TXT: fp, os, version]
+    P->>M: browse _termctl._tcp
+    M-->>P: service endpoint + fingerprint
+
+    P->>A: TLS 1.2+ handshake  (wss host:7681)
+    Note over P: verify leaf cert SHA-256 == pinned fp<br/>TOFU: trust and store on first connect, strict after
+    P->>A: hello {token?}
+    alt stored token valid (constant-time)
+        A-->>P: hello_ok
+    else no or invalid token
+        A-->>P: need_pairing
+        Note over P: user enters the 6-digit code from the agent banner
+        P->>A: pair {code}
+        Note over A: constant-time compare code,<br/>mint 192-bit token, persist 0600
+        A-->>P: paired {token}
+        Note over P: store token in Keychain
+    end
+
+    P->>A: create_session {cols, rows}
+    Note over A: fork+exec login shell on a PTY
+    A-->>P: session_started {id}
+    loop interactive
+        P->>A: binary [idLen][id][stdin]
+        A-->>P: binary [idLen][id][stdout]
+    end

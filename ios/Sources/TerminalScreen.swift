@@ -8,10 +8,16 @@ import SwiftTerm
 final class KeyAccessory: UIInputView {
     weak var terminalView: TerminalView?
     private let onKey: ([UInt8]) -> Void
+    private let onClear: () -> Void
+    private let onClose: () -> Void
     private var ctrlButton: UIButton?
 
-    init(onKey: @escaping ([UInt8]) -> Void) {
+    init(onKey: @escaping ([UInt8]) -> Void,
+         onClear: @escaping () -> Void,
+         onClose: @escaping () -> Void) {
         self.onKey = onKey
+        self.onClear = onClear
+        self.onClose = onClose
         super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 54), inputViewStyle: .keyboard)
         allowsSelfSizing = true
         translatesAutoresizingMaskIntoConstraints = false
@@ -22,6 +28,19 @@ final class KeyAccessory: UIInputView {
         stack.isLayoutMarginsRelativeArrangement = true
         stack.directionalLayoutMargins = .init(top: 6, leading: 12, bottom: 6, trailing: 12)
         stack.translatesAutoresizingMaskIntoConstraints = false
+
+        // ⌘ — app-level shortcuts (handled by the app, not sent to the shell).
+        let cmd = makeButton("⌘")
+        cmd.showsMenuAsPrimaryAction = true
+        cmd.menu = UIMenu(children: [
+            UIAction(title: "Clear screen", image: UIImage(systemName: "clear")) { [weak self] _ in
+                self?.onClear()
+            },
+            UIAction(title: "Close session", image: UIImage(systemName: "xmark.circle"), attributes: .destructive) { [weak self] _ in
+                self?.onClose()
+            },
+        ])
+        stack.addArrangedSubview(cmd)
 
         // Ctrl is a sticky modifier applied to the next keystroke.
         let ctrl = makeButton("ctrl")
@@ -133,11 +152,21 @@ struct TerminalContainer: UIViewRepresentable {
         }
         // Swap SwiftTerm's small icon bar for our roomy bar with a real Ctrl.
         let id = sessionID
-        let bar = KeyAccessory { bytes in
+        let bar = KeyAccessory(onKey: { bytes in
             MainActor.assumeIsolated {
                 connection.sendInput(id: id, bytes: ArraySlice(bytes))
             }
-        }
+        }, onClear: {
+            // Ctrl-L: shells and TUIs redraw cleanly, keeping display in sync.
+            MainActor.assumeIsolated {
+                connection.sendInput(id: id, bytes: ArraySlice([0x0c]))
+            }
+        }, onClose: {
+            MainActor.assumeIsolated {
+                connection.close(id: id)
+                connection.activeSessionID = nil
+            }
+        })
         bar.terminalView = tv
         tv.inputAccessoryView = bar
         // Raise the soft keyboard: the terminal is the active input surface, so

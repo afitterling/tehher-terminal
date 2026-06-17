@@ -1,0 +1,33 @@
+flowchart LR
+  subgraph Phone["iPhone — Termctl app"]
+    direction TB
+    UI["SwiftUI views"]
+    DISC["Discovery<br/>NWBrowser (Bonjour)"]
+    CONN["AgentConnection<br/>NWConnection + TLS + WebSocket"]
+    KC["Keychain<br/>cert fingerprint + device token"]
+    UI --> CONN
+    DISC --> CONN
+    CONN --> KC
+  end
+
+  subgraph LAN["Local network only"]
+    MDNS(["mDNS / Bonjour<br/>_termctl._tcp"])
+  end
+
+  subgraph Host["Mac / Linux — termctl-agent (Go)"]
+    direction TB
+    ADV["Bonjour advertiser"]
+    WS["wsapi server<br/>TLS WebSocket :7681"]
+    AUTH["auth.Store<br/>pairing code + tokens.json"]
+    PTY["ptyhost<br/>fork+exec $SHELL on a PTY"]
+    WS --> AUTH
+    WS --> PTY
+    ADV --- MDNS
+  end
+
+  DISC -. discover .-> MDNS
+  MDNS -. resolve .-> CONN
+  CONN == "wss:// (TLS 1.2+), pinned cert" ==> WS
+
+  classDef sec fill:#1f3a8a,stroke:#1e3a8a,color:#fff;
+  class KC,AUTH,WS sec;

@@ -1,0 +1,20 @@
+stateDiagram-v2
+    direction LR
+    [*] --> TLSPending: TCP connect
+    TLSPending --> Unauthenticated: TLS ok and cert fp matches pin
+    TLSPending --> [*]: fingerprint mismatch (reject)
+
+    Unauthenticated --> Authenticated: hello with valid token (hello_ok)
+    Unauthenticated --> Pairing: hello without/invalid token (need_pairing)
+    Pairing --> Authenticated: pair with correct code (paired + token)
+    Pairing --> Pairing: wrong code (error)
+
+    Unauthenticated --> Unauthenticated: any other msg --> "not authenticated"
+    Authenticated --> Authenticated: create_session / resize / close / data
+
+    Authenticated --> [*]: socket closed (all PTY sessions die)
+    note right of Authenticated
+        Only hello and pair are allowed
+        before this state. Binary stdin
+        frames are dropped unless here.
+    end note

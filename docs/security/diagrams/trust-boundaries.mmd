@@ -1,0 +1,33 @@
+flowchart TB
+    subgraph net["Internet — OUT OF SCOPE (never port-forward; use VPN/Tailscale)"]
+      X["Remote attacker"]
+    end
+
+    subgraph lan["LAN — trust boundary (treated as semi-hostile)"]
+      direction TB
+      EVE["LAN attacker<br/>passive sniff / active MITM"]
+
+      subgraph phone["iPhone — trusted after pairing"]
+        KC["Keychain<br/>pinned fingerprint + device token"]
+      end
+
+      subgraph host["Agent host — fully trusted"]
+        WS["TLS WebSocket :7681"]
+        TOK["tokens.json (0600)"]
+        KEY["TLS private key (0600)"]
+        SH["login shell — full user privileges, no sandbox"]
+        WS --> SH
+      end
+    end
+
+    X -. "blocked: LAN-only assumption, no WAN binding" .-x host
+    EVE -. "TOFU window: MITM possible before 1st pairing" .-> phone
+    EVE -. "6-digit code brute-force (no rate limit)" .-> WS
+    phone == "TLS 1.2+ · pinned cert · 192-bit token" ==> WS
+
+    classDef danger fill:#7f1d1d,stroke:#ef4444,color:#fff;
+    classDef trust fill:#14532d,stroke:#22c55e,color:#fff;
+    classDef secret fill:#1e3a8a,stroke:#3b82f6,color:#fff;
+    class X,EVE danger;
+    class SH trust;
+    class KC,TOK,KEY secret;
