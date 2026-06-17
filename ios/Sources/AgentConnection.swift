@@ -34,6 +34,11 @@ final class AgentConnection: ObservableObject {
     // MARK: - Connection lifecycle
 
     func connect() {
+        // Idempotent: one long-lived connection per machine. The agent binds
+        // every PTY session to its connection, so reconnecting would orphan all
+        // open sessions — we must not reopen while one is already live.
+        guard conn == nil else { return }
+
         let tls = NWProtocolTLS.Options()
         let pinned = pinnedFingerprint
         sec_protocol_options_set_verify_block(
@@ -82,6 +87,13 @@ final class AgentConnection: ObservableObject {
     func disconnect() {
         conn?.cancel()
         conn = nil
+    }
+
+    deinit {
+        // Tear the socket down only when this machine's view is popped for good
+        // (the StateObject is released) — not while merely navigating into a
+        // terminal screen that sits on top of it.
+        conn?.cancel()
     }
 
     private func onReady() {

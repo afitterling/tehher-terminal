@@ -39,3 +39,27 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: NO
+
+  TermctlUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - UITests
+    dependencies:
+      - target: Termctl
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: tech.sp33c.termctlUITests
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Termctl
+
+schemes:
+  Termctl:
+    build:
+      targets:
+        Termctl: all
+        TermctlUITests: [test]
+    test:
+      targets:
+        - TermctlUITests

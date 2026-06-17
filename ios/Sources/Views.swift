@@ -70,8 +70,11 @@ struct MachineView: View {
         .navigationDestination(item: $conn.activeSessionID) { sessionID in
             TerminalScreen(connection: conn, sessionID: sessionID)
         }
+        // connect() is idempotent; the connection is torn down in
+        // AgentConnection.deinit when this view is popped — NOT on .onDisappear,
+        // which also fires when we push the terminal screen on top and would
+        // otherwise kill the very session we just opened.
         .onAppear { conn.connect() }
-        .onDisappear { conn.disconnect() }
     }
 
     private var pairingForm: some View {

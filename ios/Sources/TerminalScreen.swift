@@ -19,10 +19,17 @@ struct TerminalContainer: UIViewRepresentable {
             guard id == sessionID, let tv else { return }
             tv.feed(byteArray: ArraySlice(bytes))
         }
+        // Raise the soft keyboard: the terminal is the active input surface, so
+        // it must become first responder once it's in the window hierarchy.
+        DispatchQueue.main.async { _ = tv.becomeFirstResponder() }
         return tv
     }
 
-    func updateUIView(_ uiView: TerminalView, context: Context) {}
+    func updateUIView(_ uiView: TerminalView, context: Context) {
+        if !uiView.isFirstResponder {
+            _ = uiView.becomeFirstResponder()
+        }
+    }
 
     final class Coordinator: NSObject, TerminalViewDelegate {
         let connection: AgentConnection
