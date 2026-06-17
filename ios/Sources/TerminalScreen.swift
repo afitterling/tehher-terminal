@@ -1,6 +1,117 @@
 import SwiftUI
 import SwiftTerm
 
+/// A compact, roomy key bar shown above the normal keyboard. SwiftTerm's default
+/// accessory uses tiny icons (and a toggle to a busy F-key keyboard); this
+/// replaces it with a handful of large, labelled keys — including a real Ctrl
+/// modifier that applies to the next key typed on the normal keyboard.
+final class KeyAccessory: UIInputView {
+    weak var terminalView: TerminalView?
+    private let onKey: ([UInt8]) -> Void
+    private var ctrlButton: UIButton?
+
+    init(onKey: @escaping ([UInt8]) -> Void) {
+        self.onKey = onKey
+        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 54), inputViewStyle: .keyboard)
+        allowsSelfSizing = true
+        translatesAutoresizingMaskIntoConstraints = false
+
+        let stack = UIStackView()
+        stack.axis = .horizontal
+        stack.spacing = 8
+        stack.isLayoutMarginsRelativeArrangement = true
+        stack.directionalLayoutMargins = .init(top: 6, leading: 12, bottom: 6, trailing: 12)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+
+        // Ctrl is a sticky modifier applied to the next keystroke.
+        let ctrl = makeButton("ctrl")
+        ctrl.addAction(UIAction { [weak self] _ in self?.toggleCtrl() }, for: .touchUpInside)
+        ctrlButton = ctrl
+        stack.addArrangedSubview(ctrl)
+
+        // The rest send raw bytes straight to the PTY.
+        let keys: [(String, [UInt8])] = [
+            ("esc", [0x1b]),
+            ("tab", [0x09]),
+            ("←", [0x1b, 0x5b, 0x44]),
+            ("↑", [0x1b, 0x5b, 0x41]),
+            ("↓", [0x1b, 0x5b, 0x42]),
+            ("→", [0x1b, 0x5b, 0x43]),
+            ("~", [0x7e]),
+            ("|", [0x7c]),
+            ("/", [0x2f]),
+            ("-", [0x2d]),
+        ]
+        for (label, bytes) in keys {
+            let b = makeButton(label)
+            b.addAction(UIAction { [weak self] _ in
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                self?.onKey(bytes)
+            }, for: .touchUpInside)
+            stack.addArrangedSubview(b)
+        }
+
+        let scroll = UIScrollView()
+        scroll.showsHorizontalScrollIndicator = false
+        scroll.alwaysBounceHorizontal = true
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(stack)
+        addSubview(scroll)
+
+        NSLayoutConstraint.activate([
+            scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
+            scroll.topAnchor.constraint(equalTo: topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
+            stack.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor),
+        ])
+
+        // SwiftTerm clears controlModifier after it consumes one keystroke; keep
+        // our button's highlight in sync.
+        NotificationCenter.default.addObserver(
+            forName: Notification.Name("SwiftTerm.TerminalView.controlModifierReset"),
+            object: nil, queue: .main
+        ) { [weak self] _ in self?.setCtrl(false) }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var intrinsicContentSize: CGSize { CGSize(width: UIView.noIntrinsicMetric, height: 54) }
+
+    private func makeButton(_ title: String) -> UIButton {
+        let b = UIButton(type: .system)
+        b.setTitle(title, for: .normal)
+        b.titleLabel?.font = .systemFont(ofSize: 19, weight: .semibold)
+        b.backgroundColor = .tertiarySystemBackground
+        b.setTitleColor(.label, for: .normal)
+        b.layer.cornerRadius = 9
+        b.layer.borderWidth = 1
+        b.layer.borderColor = UIColor.separator.cgColor
+        b.widthAnchor.constraint(greaterThanOrEqualToConstant: 50).isActive = true
+        b.heightAnchor.constraint(equalToConstant: 42).isActive = true
+        b.contentEdgeInsets = .init(top: 0, left: 12, bottom: 0, right: 12)
+        return b
+    }
+
+    private func toggleCtrl() {
+        guard let tv = terminalView else { return }
+        tv.controlModifier.toggle()
+        setCtrl(tv.controlModifier)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    private func setCtrl(_ on: Bool) {
+        terminalView?.controlModifier = on
+        ctrlButton?.backgroundColor = on ? .systemBlue : .tertiarySystemBackground
+        ctrlButton?.setTitleColor(on ? .white : .label, for: .normal)
+    }
+}
+
 /// Bridges SwiftTerm's UIKit `TerminalView` into SwiftUI: incoming PTY bytes
 /// are fed to the emulator; keystrokes and resizes are sent back to the agent.
 struct TerminalContainer: UIViewRepresentable {
@@ -14,11 +125,21 @@ struct TerminalContainer: UIViewRepresentable {
     func makeUIView(context: Context) -> TerminalView {
         let tv = TerminalView(frame: .zero)
         tv.terminalDelegate = context.coordinator
+        tv.inputView = nil // use the normal iOS keyboard, not SwiftTerm's F-key one
         // Route this session's PTY output into the emulator.
         connection.onData = { [weak tv] id, bytes in
             guard id == sessionID, let tv else { return }
             tv.feed(byteArray: ArraySlice(bytes))
         }
+        // Swap SwiftTerm's small icon bar for our roomy bar with a real Ctrl.
+        let id = sessionID
+        let bar = KeyAccessory { bytes in
+            MainActor.assumeIsolated {
+                connection.sendInput(id: id, bytes: ArraySlice(bytes))
+            }
+        }
+        bar.terminalView = tv
+        tv.inputAccessoryView = bar
         // Raise the soft keyboard: the terminal is the active input surface, so
         // it must become first responder once it's in the window hierarchy.
         DispatchQueue.main.async { _ = tv.becomeFirstResponder() }
@@ -67,13 +188,36 @@ struct TerminalContainer: UIViewRepresentable {
 }
 
 struct TerminalScreen: View {
-    let connection: AgentConnection
+    @ObservedObject var connection: AgentConnection
     let sessionID: String
+    @State private var showRename = false
+    @State private var draftName = ""
 
     var body: some View {
+        // NOTE: do not ignore the bottom safe area. The keyboard inset must
+        // shrink the terminal to the visible region so SwiftTerm reports the
+        // right row count — otherwise full-screen TUIs (e.g. Claude Code) draw
+        // rows behind the keyboard and the visible area looks distorted.
         TerminalContainer(connection: connection, sessionID: sessionID)
-            .ignoresSafeArea(.container, edges: .bottom)
-            .navigationTitle("Terminal \(sessionID)")
+            .navigationTitle(connection.displayName(for: sessionID))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        draftName = connection.displayName(for: sessionID)
+                        showRename = true
+                    } label: {
+                        Image(systemName: "pencil")
+                    }
+                    .accessibilityLabel("Rename session")
+                }
+            }
+            .alert("Rename session", isPresented: $showRename) {
+                TextField("Name", text: $draftName)
+                Button("Save") { connection.rename(id: sessionID, to: draftName) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Give this terminal a memorable name.")
+            }
     }
 }

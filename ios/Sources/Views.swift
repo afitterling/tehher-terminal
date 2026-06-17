@@ -105,7 +105,7 @@ struct MachineView: View {
                     Button {
                         conn.activeSessionID = session.id
                     } label: {
-                        Label("\(session.title)  (\(session.id))", systemImage: "terminal")
+                        Label(conn.displayName(for: session.id), systemImage: "terminal")
                     }
                 }
             }

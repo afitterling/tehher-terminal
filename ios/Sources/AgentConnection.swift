@@ -16,6 +16,8 @@ final class AgentConnection: ObservableObject {
     @Published var phase: Phase = .connecting
     @Published var sessions: [SessionInfo] = []
     @Published var activeSessionID: String?
+    /// User-chosen display names per session id (client-side only).
+    @Published var sessionNames: [String: String] = [:]
 
     let machine: DiscoveredMachine
 
@@ -102,6 +104,19 @@ final class AgentConnection: ObservableObject {
     }
 
     // MARK: - Commands
+
+    /// The name shown for a session: the user's custom name, else the agent's
+    /// title, else a fallback derived from the id.
+    func displayName(for id: String) -> String {
+        if let custom = sessionNames[id], !custom.isEmpty { return custom }
+        if let s = sessions.first(where: { $0.id == id }), !s.title.isEmpty { return s.title }
+        return "Terminal \(id)"
+    }
+
+    func rename(id: String, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        sessionNames[id] = trimmed.isEmpty ? nil : trimmed
+    }
 
     func pair(code: String) { send(ControlMsg(type: "pair", code: code)) }
     func listSessions() { send(ControlMsg(type: "list_sessions")) }

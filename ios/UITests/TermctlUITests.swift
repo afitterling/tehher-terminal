@@ -52,9 +52,12 @@ final class TermctlUITests: XCTestCase {
         XCTAssertTrue(onTerminal.waitForExistence(timeout: 8),
                       "did not reach the terminal screen — session was not created")
 
-        // 5. The soft keyboard must be up so the user can type.
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5),
-                      "no keyboard — the terminal never became first responder")
+        // 5. The key accessory bar must be up so the user can type. (We check
+        //    the bar's keys rather than app.keyboards: a simulator with the
+        //    Mac's hardware keyboard attached shows the bar but not the on-screen
+        //    QWERTY, which would make a strict keyboard check flaky.)
+        XCTAssertTrue(app.buttons["ctrl"].waitForExistence(timeout: 5),
+                      "key accessory bar missing — terminal not first responder")
 
         // Capture the live terminal for the record.
         let shot = XCTAttachment(screenshot: app.screenshot())
