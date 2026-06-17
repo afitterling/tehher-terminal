@@ -1,0 +1,10 @@
+# Go
+agent/termctl-agent
+agent/dist/*-darwin-*
+agent/dist/*-linux-*
+
+# Xcode / iOS (project is generated from project.yml via xcodegen)
+ios/Termctl.xcodeproj/
+ios/build/
+ios/Sources/Info.plist
+.DS_Store

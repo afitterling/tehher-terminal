@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  macOS LaunchAgent: starts termctl-agent at login and keeps it alive.
+  Install:
+    1) make build   (or copy a dist/ binary)
+    2) cp termctl-agent /usr/local/bin/termctl-agent
+    3) cp dist/tech.sp33c.termctl-agent.plist ~/Library/LaunchAgents/
+    4) launchctl load ~/Library/LaunchAgents/tech.sp33c.termctl-agent.plist
+  The pairing code is written to /tmp/termctl-agent.log on each start.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>tech.sp33c.termctl-agent</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/local/bin/termctl-agent</string>
+        <string>--port</string>
+        <string>7681</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>/tmp/termctl-agent.log</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/termctl-agent.log</string>
+</dict>
+</plist>

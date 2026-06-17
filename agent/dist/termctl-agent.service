@@ -1,0 +1,18 @@
+# Linux systemd user service for termctl-agent.
+# Install:
+#   make linux-amd   (or linux-arm)
+#   sudo cp dist/termctl-agent-linux-amd64 /usr/local/bin/termctl-agent
+#   mkdir -p ~/.config/systemd/user
+#   cp dist/termctl-agent.service ~/.config/systemd/user/
+#   systemctl --user enable --now termctl-agent
+# View the pairing code:  journalctl --user -u termctl-agent -n 20
+[Unit]
+Description=termctl host agent (remote terminal for iPhone)
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/termctl-agent --port 7681
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
