@@ -145,6 +145,10 @@ struct TerminalContainer: UIViewRepresentable {
         let tv = TerminalView(frame: .zero)
         tv.terminalDelegate = context.coordinator
         tv.inputView = nil // use the normal iOS keyboard, not SwiftTerm's F-key one
+        // Pin an explicit integer-metric monospaced font. A fractional cell width
+        // makes glyphs drift across a line and accumulate into the overlapping
+        // garble seen with heavy TUIs like Claude Code.
+        tv.font = UIFont.monospacedSystemFont(ofSize: 13, weight: .regular)
         // Route this session's PTY output into the emulator.
         connection.onData = { [weak tv] id, bytes in
             guard id == sessionID, let tv else { return }
@@ -184,10 +188,23 @@ struct TerminalContainer: UIViewRepresentable {
     final class Coordinator: NSObject, TerminalViewDelegate {
         let connection: AgentConnection
         let sessionID: String
+        private var lastCols = 0
+        private var lastRows = 0
 
         init(connection: AgentConnection, sessionID: String) {
             self.connection = connection
             self.sessionID = sessionID
+        }
+
+        /// Push a resize to the agent only when the grid actually changed, so the
+        /// delegate callback and the updateUIView safety net don't double-send.
+        func syncSize(cols: Int, rows: Int) {
+            guard cols > 0, rows > 0, cols != lastCols || rows != lastRows else { return }
+            lastCols = cols
+            lastRows = rows
+            MainActor.assumeIsolated {
+                connection.resize(id: sessionID, cols: cols, rows: rows)
+            }
         }
 
         // SwiftTerm invokes these delegate callbacks on the main thread, so we
@@ -199,9 +216,7 @@ struct TerminalContainer: UIViewRepresentable {
         }
 
         func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {
-            MainActor.assumeIsolated {
-                connection.resize(id: sessionID, cols: newCols, rows: newRows)
-            }
+            syncSize(cols: newCols, rows: newRows)
         }
 
         // Remaining delegate methods are unused but required by the protocol.
@@ -228,6 +243,28 @@ struct TerminalScreen: View {
         // right row count — otherwise full-screen TUIs (e.g. Claude Code) draw
         // rows behind the keyboard and the visible area looks distorted.
         TerminalContainer(connection: connection, sessionID: sessionID)
+            // DIAGNOSTIC overlay: shows the live negotiated grid size so we can
+            // tell whether the distortion is a sizing or a rendering problem.
+            // Guest sessions are always recorded by the host; say so, always.
+            .overlay(alignment: .topLeading) {
+                if connection.isGuest {
+                    Text("● Recorded")
+                        .font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 6).padding(.vertical, 3)
+                        .background(.red.opacity(0.85), in: Capsule())
+                        .foregroundStyle(.white)
+                        .padding(8)
+                        .accessibilityLabel("This session is recorded")
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                Text(connection.negotiatedSize)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .padding(.horizontal, 6).padding(.vertical, 3)
+                    .background(.yellow.opacity(0.85), in: Capsule())
+                    .foregroundStyle(.black)
+                    .padding(8)
+            }
             .navigationTitle(connection.displayName(for: sessionID))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

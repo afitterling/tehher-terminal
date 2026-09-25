@@ -1,3 +1,7 @@
+---
+status: implemented
+---
+
 # Prerequisites & Gotchas
 
 ## To build the iPhone app
@@ -20,6 +24,22 @@
 - Permission to run a long-lived background process (`launchd` on mac,
   `systemd` on linux).
 
+## For guest sandboxes (spaces) — optional
+
+- **Podman** (`brew install podman`) with a running machine
+  (`podman machine init && podman machine start`). The agent uses the rootful
+  connection `podman-machine-default-root` by default.
+- The space image is built by the agent (`POST /v1/podman/build-image`, or the
+  macOS app).
+- The sandbox folder and any mounted folders must be under a path the Podman
+  machine shares (default `/Users`).
+
+## For access from outside the LAN — optional
+
+- The relay is an SST app in `sst/` (`npx sst deploy --stage dev`), deployed to
+  AWS eu-central-1; needs AWS credentials. Set `relayEnabled` + `relayURL` in
+  the agent settings. See `09-remote-tunnel.md`.
+
 ## Network requirements
 
 - All devices on the **same LAN / subnet / Wi‑Fi**.
@@ -41,6 +61,8 @@
 
 - A paired phone can run **any command as your user** on that machine. This is
   a remote shell — treat the pairing list like SSH keys.
-- Keep it **LAN-only**: do not port-forward the agent to the internet. If you
-  ever want remote-over-internet access, do it through a VPN / Tailscale, not
-  by exposing the port.
+- Do not port-forward the agent to the internet. For remote access use the
+  opt-in relay (end-to-end TLS to the pinned agent cert; `09-remote-tunnel.md`)
+  or a VPN / Tailscale — never an exposed port.
+- Guests get only a sandbox, but everything they type is recorded — tell them
+  (the agent enforces a consent notice).

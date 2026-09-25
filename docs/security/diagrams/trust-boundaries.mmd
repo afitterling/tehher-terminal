@@ -1,33 +1,43 @@
 flowchart TB
-    subgraph net["Internet — OUT OF SCOPE (never port-forward; use VPN/Tailscale)"]
+    subgraph net["Internet"]
       X["Remote attacker"]
+      subgraph aws["AWS relay — untrusted for confidentiality"]
+        R["API Gateway + Lambda<br/>sees ciphertext + metadata only"]
+      end
+      RC["Remote client<br/>pinned fp required"]
     end
 
-    subgraph lan["LAN — trust boundary (treated as semi-hostile)"]
+    subgraph lan["LAN — semi-hostile"]
       direction TB
       EVE["LAN attacker<br/>passive sniff / active MITM"]
-
-      subgraph phone["iPhone — trusted after pairing"]
+      subgraph phone["Owner phone — trusted after pairing"]
         KC["Keychain<br/>pinned fingerprint + device token"]
-      end
-
-      subgraph host["Agent host — fully trusted"]
-        WS["TLS WebSocket :7681"]
-        TOK["tokens.json (0600)"]
-        KEY["TLS private key (0600)"]
-        SH["login shell — full user privileges, no sandbox"]
-        WS --> SH
       end
     end
 
-    X -. "blocked: LAN-only assumption, no WAN binding" .-x host
-    EVE -. "TOFU window: MITM possible before 1st pairing" .-> phone
-    EVE -. "6-digit code brute-force (no rate limit)" .-> WS
+    subgraph host["Mac — agent host (the Mac user is fully trusted)"]
+      WS["TLS WebSocket :7681<br/>token gate, re-check, rate limits"]
+      SECRETS["tokens.json (hashed) · users.json (argon2id)<br/>TLS key · relay.json · admin.sock (all 0600)"]
+      AUD["audit chain + recordings (0700)"]
+      SH["owner login shell — full user privileges"]
+      subgraph vm["Podman machine VM"]
+        CTR["guest space container — untrusted guest<br/>uid 1000 · no caps · ro root · no net · only admin mounts"]
+      end
+      WS --> SH
+      WS --> CTR
+    end
+
+    X -. "no inbound port; agent dials out" .-x host
+    RC == "TLS end-to-end through relay" ==> R
+    R == "outbound tunnel" ==> WS
+    EVE -. "TOFU window only on non-QR first pairing" .-> phone
+    EVE -. "code brute-force: 15-min window + rate limits" .-> WS
     phone == "TLS 1.2+ · pinned cert · 192-bit token" ==> WS
+    CTR -. "escape only via mounts / network if enabled / container-VM bugs" .-> host
 
     classDef danger fill:#7f1d1d,stroke:#ef4444,color:#fff;
     classDef trust fill:#14532d,stroke:#22c55e,color:#fff;
     classDef secret fill:#1e3a8a,stroke:#3b82f6,color:#fff;
-    class X,EVE danger;
+    class X,EVE,R danger;
     class SH trust;
-    class KC,TOK,KEY secret;
+    class KC,SECRETS,AUD secret;

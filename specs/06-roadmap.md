@@ -1,3 +1,7 @@
+---
+status: in-progress
+---
+
 # Build Roadmap
 
 Ordered so you get something working end-to-end fast, then harden it. Each
@@ -30,7 +34,8 @@ Goal: prove the core loop with throwaway code.
 
 - Implement the control/data protocol from `05-protocol.md`.
 - `+` to spawn sessions; `list_sessions`; multiplex several terminals over one
-  socket; per-machine session list survives brief disconnects.
+  socket. ✔ Done — except "session list survives brief disconnects" (sessions
+  still end with the connection).
 - ✅ Done when one machine shows multiple live terminals.
 
 ## M4 — Security: TLS + pairing (2–3 days)
@@ -39,12 +44,33 @@ Goal: prove the core loop with throwaway code.
   revoke command.
 - App: TOFU cert pinning; pairing UI (code or QR); Keychain storage.
 - ✅ Done when an un-paired phone is rejected and a paired one auto-connects.
+- ✔ Done, plus: hashed tokens, time-boxed pairing window, rate limiting,
+  revoke via the admin API.
 
 ## M5 — Daemonize + polish (1–2 days)
 
 - `launchd`/`systemd` units so the agent runs at boot.
 - Reconnect-on-resume, manual `host:port` fallback, error states, font/theme.
 - ✅ Done when it survives reboots and Wi‑Fi blips without fuss.
+
+## M6 — Guest spaces + audit (done in the agent)
+
+- Podman spaces, guest users/grants/consent, hash-chained audit log, session
+  recordings, admin API (`11`, `12`). Live-verified on podman 5.8.
+- macOS host app (`08`) built: settings, spaces, users, devices, live
+  sessions, audit + verify, replay.
+- Remaining: iOS guest login, command/file-access logging, chain anchoring.
+
+## M7 — Remote tunnel (T0 done)
+
+- AWS API Gateway WebSocket relay in eu-central-1, agent tunnel, end-to-end
+  TLS, `termctl-guest -relay` (`09`). Live-verified.
+- Remaining: relay-side client auth, iOS relay transport, relay audit pipeline.
+
+## M8 — macOS client app (planned)
+
+- Mac target sharing the iOS client code: LAN + relay, owner + guest (`13`).
+  Starts after the iOS guest/relay work lands.
 
 ## Later / optional
 

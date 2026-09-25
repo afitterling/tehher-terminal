@@ -7,11 +7,25 @@ struct ControlMsg: Codable {
     var token: String? = nil
     var code: String? = nil
     var serverVersion: String? = nil
+    var label: String? = nil          // device name shown to the host admin
+    var relayToken: String? = nil     // signed relay access token (specs/14)
+
+    // Guest accounts (spaces).
+    var username: String? = nil
+    var password: String? = nil
+    var role: String? = nil           // "owner" | "guest"
+    var spaces: [SpaceInfo]? = nil
+    var notice: String? = nil         // recording notice a guest must accept
+    var needsConsent: Bool? = nil
+
     var id: String? = nil
     var cols: Int? = nil
     var rows: Int? = nil
-    var cmd: String? = nil
+    var cmd: String? = nil            // owner only; ignored for guests
+    var space: String? = nil          // space to open (guests: required; owners: optional)
+    var cwd: String? = nil            // owner: start folder, must be in the host's allowed folders
     var exitCode: Int? = nil
+    var reason: String? = nil         // session_closed: why the agent ended it
     var sessions: [SessionInfo]? = nil
     var message: String? = nil
 }
@@ -19,8 +33,15 @@ struct ControlMsg: Codable {
 struct SessionInfo: Codable, Identifiable, Hashable {
     var id: String
     var title: String
-    var cols: Int
-    var rows: Int
+    var cols: Int? = nil
+    var rows: Int? = nil
+    var space: String? = nil
+}
+
+/// A space (Podman sandbox) a guest may open sessions in.
+struct SpaceInfo: Codable, Identifiable, Hashable {
+    var id: String
+    var name: String
 }
 
 /// Binary PTY frame helpers: [1-byte idLen][id bytes][payload].

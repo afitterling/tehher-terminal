@@ -8,10 +8,29 @@ Wi-Fi** (the agent is LAN-only by design).
 
 ## 1. Run the host agent (the Mac being controlled)
 
+**Graphical option (recommended on macOS):** build the menu-bar app, which bundles
+the agent and shows the pairing code, fingerprint, and a scannable QR in a popover —
+no Terminal needed.
+
+```bash
+cd macos
+make run            # generate, build, and launch the menu-bar host
+make dmg            # or: build a drag-to-install TermctlHost.dmg
+```
+
+Scanning that QR in the iPhone app pins the host's exact certificate
+fingerprint out-of-band (closing the trust-on-first-use window) and pre-fills
+the pairing code — see [docs/security/transport-encryption.md](docs/security/transport-encryption.md).
+
+**CLI option:**
+
 ```bash
 cd agent
 make run            # builds ./termctl-agent and starts it on :7681
 ```
+
+New shell sessions always start in your home directory, regardless of where the
+agent was launched from.
 
 The banner prints a one-time-ish **pairing code** and the cert fingerprint:
 
