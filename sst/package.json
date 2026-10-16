@@ -1,0 +1,20 @@
+{
+  "name": "tether",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "sst dev",
+    "deploy": "sst deploy",
+    "deploy:prod": "sst deploy --stage production",
+    "remove": "sst remove"
+  },
+  "devDependencies": {
+    "sst": "^3.17.0"
+  },
+  "workspaces": [
+    "marketing",
+    "relay",
+    "anchor"
+  ]
+}

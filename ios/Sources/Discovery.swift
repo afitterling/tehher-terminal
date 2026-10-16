@@ -1,13 +1,19 @@
 import Foundation
 import Network
 
-/// A terminal agent found on the LAN via Bonjour.
+/// A terminal agent: found on the LAN via Bonjour (endpoint), or saved as a
+/// remote host reached through the relay (relay).
 struct DiscoveredMachine: Identifiable, Hashable {
-    let id: String           // Bonjour instance name (unique on the LAN)
+    let id: String           // Bonjour instance name (unique on the LAN) or saved-host id
     let name: String
-    let endpoint: NWEndpoint
+    var endpoint: NWEndpoint? = nil
     let fingerprint: String?  // TLS cert fingerprint from the TXT record
     let os: String?
+    var relay: RelayRoute? = nil
+
+    /// Keychain key prefix for this machine's pin and tokens. Remote entries
+    /// share the LAN machine's keys when they point at the same agent.
+    var keyID: String { id }
 }
 
 /// Browses for `_termctl._tcp` agents and publishes the live list.

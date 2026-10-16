@@ -1,3 +1,7 @@
+---
+status: implemented
+---
+
 # Host Agent (the daemon on each computer)
 
 A small program you install on every Mac/Linux machine you want to control. It
@@ -13,7 +17,7 @@ cross-compiles to one self-contained binary per OS with no runtime to install.
 |----------------------|----------------------------------------------------|
 | PTY (spawn shell)    | `github.com/creack/pty`                            |
 | WebSocket            | `github.com/coder/websocket` (or `gorilla/websocket`) |
-| mDNS / Bonjour       | `github.com/grandcat/zeroconf` or `hashicorp/mdns` |
+| mDNS / Bonjour       | `github.com/brutella/dnssd` (used)                 |
 | TLS                  | stdlib `crypto/tls` + self-signed cert at first run |
 
 ### Alternative: Node.js
@@ -48,7 +52,8 @@ native module. Fine for one machine; Go scales better to many.
 - Pipe PTY output → WebSocket (binary frames). Pipe WebSocket input → PTY.
 - Handle `resize` (cols/rows) via `TIOCSWINSZ` (the `pty.Setsize` call).
 - Track sessions in a map keyed by `sessionId` so one agent can run several
-  terminals, and the session list survives a brief disconnect.
+  terminals. (Planned, not built: sessions surviving a brief disconnect —
+  today a session ends when its connection drops.)
 - Clean up the child process + PTY on close.
 
 ### 4. Auth / pairing
@@ -56,7 +61,12 @@ native module. Fine for one machine; Go scales better to many.
 - First connection from a new phone requires a **pairing code** (6-digit
   shown in the agent's terminal/log, or a QR code the phone scans).
 - On success, store the phone's identity/token so it reconnects without
-  re-pairing.
+  re-pairing. Tokens are stored hashed (SHA-256) in `tokens.json`.
+- The code is valid for 15 minutes after start and for one pairing; the admin
+  opens a new 10-minute window from the macOS app (`POST /v1/pairing`).
+  Failed attempts are rate-limited per IP and globally.
+- Guests log in with username + password instead
+  (`12-guest-access-and-audit.md`).
 - Without this, anyone on the Wi‑Fi could open a root-capable shell. Treat it
   as mandatory, not optional.
 
@@ -64,13 +74,27 @@ native module. Fine for one machine; Go scales better to many.
 
 - **macOS:** install as a `launchd` LaunchAgent so it starts at login.
 - **Linux:** a `systemd` user service.
-- Logs to stdout/file; prints the pairing code on first run.
+- Logs to stdout/file; prints the pairing code on start. The macOS app runs it
+  as a child process (`--emit-status`). `TERMCTL_CONFIG_DIR` overrides the
+  config folder.
 
-## Security posture (LAN-only, but still)
+### 5. Admin API, spaces, audit, relay
 
-- Bind to LAN interfaces only; never expose the port to the internet / no port
-  forwarding.
-- The shell runs as **your user** — anyone paired effectively *is* you on that
-  box. Keep the pairing list short; add a "revoke device" command.
-- Optional hardening later: restrict to a specific command, idle timeout,
-  per-session audit log.
+- A local **admin API** on a unix socket (`<configDir>/admin.sock`, `0600`) for
+  the macOS app: settings, pairing window, Podman, spaces, users, devices
+  (revoke), live sessions (kill), audit query/verify, recordings.
+- **Spaces:** guest sessions run in Podman containers (`11-sandbox-podman.md`).
+- **Audit log:** hash-chained JSONL + session recordings
+  (`12-guest-access-and-audit.md`); `termctl-agent audit verify`.
+- **Relay tunnel** (opt-in): outbound connection to the AWS relay
+  (`09-remote-tunnel.md`).
+
+## Security posture
+
+- Never port-forward the agent; for remote access use the relay (end-to-end
+  TLS to the pinned agent cert) or a VPN. `bind` restricts the listen address.
+- An **owner** shell runs as **your user** — anyone paired effectively *is* you
+  on that box. Revoke devices from the macOS app / admin API.
+- **Guests** never get a host shell — only a sandboxed space, always recorded.
+- Open items: constrain the owner's optional `cmd`, idle timeout for owner
+  sessions (guests have one). See `docs/security/hardening.md`.

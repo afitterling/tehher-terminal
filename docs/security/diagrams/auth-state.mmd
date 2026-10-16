@@ -1,20 +1,28 @@
 stateDiagram-v2
     direction LR
-    [*] --> TLSPending: TCP connect
+    [*] --> TLSPending: TCP connect (LAN or relay stream)
     TLSPending --> Unauthenticated: TLS ok and cert fp matches pin
     TLSPending --> [*]: fingerprint mismatch (reject)
 
-    Unauthenticated --> Authenticated: hello with valid token (hello_ok)
+    Unauthenticated --> Owner: hello with valid owner token (hello_ok)
+    Unauthenticated --> Guest: hello with valid guest token, or login ok
     Unauthenticated --> Pairing: hello without/invalid token (need_pairing)
-    Pairing --> Authenticated: pair with correct code (paired + token)
-    Pairing --> Pairing: wrong code (error)
+    Pairing --> Owner: pair with correct code inside the window (paired)
+    Pairing --> Pairing: wrong code (error, rate-limited)
+    Unauthenticated --> Unauthenticated: login fails (error, rate-limited)
+    Unauthenticated --> Unauthenticated: any other msg -> "not authenticated"
 
-    Unauthenticated --> Unauthenticated: any other msg --> "not authenticated"
-    Authenticated --> Authenticated: create_session / resize / close / data
+    Owner --> Owner: create_session (host shell) / resize / close / data
+    Guest --> Consented: consent (or already accepted)
+    Consented --> Consented: create_session in a granted space / resize / close / data
 
-    Authenticated --> [*]: socket closed (all PTY sessions die)
-    note right of Authenticated
-        Only hello and pair are allowed
-        before this state. Binary stdin
-        frames are dropped unless here.
+    Owner --> [*]: token revoked (re-check on next message)
+    Guest --> [*]: token revoked / expired / user disabled
+    Consented --> [*]: token revoked / expired / user disabled
+    Owner --> [*]: socket closed (sessions end)
+    Consented --> [*]: socket closed (sessions end)
+    note right of Consented
+        Sweeper (15 s + on admin change) also kills
+        sessions: grant removed, idle timeout,
+        guest access disabled.
     end note

@@ -2,9 +2,23 @@
 agent/termctl-agent
 agent/dist/*-darwin-*
 agent/dist/*-linux-*
+cli/termctl
 
 # Xcode / iOS (project is generated from project.yml via xcodegen)
 ios/Termctl.xcodeproj/
 ios/build/
 ios/Sources/Info.plist
+
+# macOS menu-bar host (project is generated from project.yml via xcodegen)
+macos/TermctlHost.xcodeproj/
+macos/build/
+macos/Sources/Info.plist
+macos/TermctlHost.dmg
+
 .DS_Store
+
+# Marketing site (SST); sst/.gitignore covers .sst and node_modules
+sst/marketing/build/
+agent/termctl-guest
+agent/termctl-sentinel
+cloud/controlplane/controlplane

@@ -1,33 +1,54 @@
 flowchart LR
-  subgraph Phone["iPhone — Termctl app"]
+  subgraph Clients["Clients"]
     direction TB
-    UI["SwiftUI views"]
-    DISC["Discovery<br/>NWBrowser (Bonjour)"]
-    CONN["AgentConnection<br/>NWConnection + TLS + WebSocket"]
-    KC["Keychain<br/>cert fingerprint + device token"]
-    UI --> CONN
-    DISC --> CONN
-    CONN --> KC
+    IOS["iPhone app<br/>NWConnection + TLS + WebSocket<br/>Keychain: pinned fp + token"]
+    GUEST["termctl-guest (CLI)<br/>crypto/tls, -fp pin"]
   end
 
-  subgraph LAN["Local network only"]
+  subgraph LAN["Local network"]
     MDNS(["mDNS / Bonjour<br/>_termctl._tcp"])
   end
 
-  subgraph Host["Mac / Linux — termctl-agent (Go)"]
+  subgraph AWS["AWS eu-central-1 (SST app tether)"]
+    RELAY["API Gateway WebSocket<br/>+ Lambda relay.ts"]
+    DDB[("DynamoDB RelayTable<br/>host keyHash, conns")]
+    RELAY --- DDB
+  end
+
+  subgraph Host["Mac — termctl-agent (Go)"]
     direction TB
     ADV["Bonjour advertiser"]
-    WS["wsapi server<br/>TLS WebSocket :7681"]
-    AUTH["auth.Store<br/>pairing code + tokens.json"]
-    PTY["ptyhost<br/>fork+exec $SHELL on a PTY"]
+    WS["wsapi — TLS WebSocket :7681<br/>roles owner / guest"]
+    TUN["tunnel client<br/>relay.json (0600)"]
+    AUTH["auth.Store<br/>tokens.json (hashed) · users.json (argon2id)"]
+    PTY["ptyhost<br/>owner: login shell"]
+    SP["spaces driver<br/>podman exec"]
+    AUD["audit log (hash chain, uappnd)<br/>+ recordings"]
+    ADM["admin API<br/>admin.sock (0600)"]
+    APP["Termctl Host.app"]
     WS --> AUTH
     WS --> PTY
+    WS --> SP
+    WS --> AUD
+    TUN --> WS
+    APP --> ADM
+    ADM --> AUTH
+    ADM --> AUD
     ADV --- MDNS
   end
 
-  DISC -. discover .-> MDNS
-  MDNS -. resolve .-> CONN
-  CONN == "wss:// (TLS 1.2+), pinned cert" ==> WS
+  subgraph VM["Podman machine VM"]
+    CTR["space container<br/>uid 1000 · no caps · ro root · no net"]
+  end
+
+  SP --> CTR
+  IOS -. discover .-> MDNS
+  IOS == "wss (TLS 1.2+), pinned cert" ==> WS
+  GUEST == "wss via relay" ==> RELAY
+  TUN == "outbound wss" ==> RELAY
+  GUEST -. "end-to-end TLS to pinned agent cert (relay sees ciphertext)" .-> WS
 
   classDef sec fill:#1f3a8a,stroke:#1e3a8a,color:#fff;
-  class KC,AUTH,WS sec;
+  classDef box fill:#14532d,stroke:#22c55e,color:#fff;
+  class AUTH,WS,AUD,ADM sec;
+  class CTR box;

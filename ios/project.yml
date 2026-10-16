@@ -3,12 +3,21 @@ options:
   bundleIdPrefix: tech.sp33c
   deploymentTarget:
     iOS: "17.0"
+    macOS: "13.0"
   createIntermediateGroups: true
 
 packages:
   SwiftTerm:
     url: https://github.com/migueldeicaza/SwiftTerm
     from: "1.2.0"
+  # TLS *inside* the relay stream (end-to-end to the agent's pinned cert):
+  # Network.framework can't layer TLS over a custom byte stream.
+  SwiftNIO:
+    url: https://github.com/apple/swift-nio
+    from: "2.65.0"
+  SwiftNIOSSL:
+    url: https://github.com/apple/swift-nio-ssl
+    from: "2.27.0"
 
 targets:
   Termctl:
@@ -18,6 +27,14 @@ targets:
       - Sources
     dependencies:
       - package: SwiftTerm
+      - package: SwiftNIO
+        product: NIOCore
+      - package: SwiftNIO
+        product: NIOEmbedded
+      - package: SwiftNIOSSL
+        product: NIOSSL
+      - package: SwiftNIO
+        product: NIOTLS
     info:
       path: Sources/Info.plist
       properties:
@@ -29,8 +46,15 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         # Required for NWBrowser to return results on iOS 14+.
         NSLocalNetworkUsageDescription: "Termctl discovers and connects to terminal agents running on your local network."
+        # Required to scan the pairing QR shown by the macOS host app.
+        NSCameraUsageDescription: "Termctl uses the camera to scan the pairing QR code shown by the host."
         NSBonjourServices:
           - _termctl._tcp
+        # termctl://pair and termctl://join (guest invite) links.
+        CFBundleURLTypes:
+          - CFBundleURLName: tech.sp33c.termctl
+            CFBundleURLSchemes:
+              - termctl
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: tech.sp33c.termctl
@@ -42,6 +66,104 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         DEVELOPMENT_TEAM: Q2ZG8FQS59
         CODE_SIGN_STYLE: Automatic
+
+  # macOS client: connect to a host from another Mac (specs/13). Shares the
+  # protocol, connection (LAN + relay), host store and pairing code with the
+  # iOS app; the UI lives in MacSources/.
+  TermctlMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+        excludes:
+          - TermctlApp.swift
+          - Views.swift
+          - TerminalScreen.swift
+          - QRScannerView.swift
+          - Info.plist
+          - Assets.xcassets
+      - MacSources
+    dependencies:
+      - package: SwiftTerm
+      - package: SwiftNIO
+        product: NIOCore
+      - package: SwiftNIO
+        product: NIOEmbedded
+      - package: SwiftNIOSSL
+        product: NIOSSL
+      - package: SwiftNIO
+        product: NIOTLS
+    info:
+      path: MacSources/Info.plist
+      properties:
+        CFBundleDisplayName: Termctl
+        CFBundleName: Termctl
+        LSApplicationCategoryType: public.app-category.developer-tools
+        NSLocalNetworkUsageDescription: "Termctl discovers and connects to terminal agents running on your local network."
+        NSBonjourServices:
+          - _termctl._tcp
+        # termctl://pair and termctl://join (guest invite) links.
+        CFBundleURLTypes:
+          - CFBundleURLName: tech.sp33c.termctl.mac
+            CFBundleURLSchemes:
+              - termctl
+    entitlements:
+      path: MacSources/TermctlMac.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: tech.sp33c.termctl.mac
+        PRODUCT_NAME: Termctl
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_HARDENED_RUNTIME: YES
+        DEVELOPMENT_TEAM: Q2ZG8FQS59
+        CODE_SIGN_STYLE: Automatic
+
+  TermctlMacTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - MacTests
+    dependencies:
+      - target: TermctlMac
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: tech.sp33c.termctl.macTests
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Termctl.app/Contents/MacOS/Termctl"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        DEVELOPMENT_TEAM: Q2ZG8FQS59
+        CODE_SIGN_STYLE: Automatic
+
+  TermctlTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests
+    dependencies:
+      - target: Termctl
+      - package: SwiftNIO
+        product: NIOCore
+      - package: SwiftNIO
+        product: NIOEmbedded
+      - package: SwiftNIOSSL
+        product: NIOSSL
+      - package: SwiftNIO
+        product: NIOTLS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: tech.sp33c.termctlTests
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Termctl.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Termctl"
+        BUNDLE_LOADER: "$(TEST_HOST)"
 
   TermctlUITests:
     type: bundle.ui-testing
@@ -62,7 +184,19 @@ schemes:
     build:
       targets:
         Termctl: all
+        TermctlTests: [test]
         TermctlUITests: [test]
     test:
       targets:
+        - TermctlTests
         - TermctlUITests
+  TermctlMac:
+    build:
+      targets:
+        TermctlMac: all
+        TermctlMacTests: [test]
+    run:
+      config: Debug
+    test:
+      targets:
+        - TermctlMacTests

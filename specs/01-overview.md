@@ -1,3 +1,7 @@
+---
+status: implemented
+---
+
 # Remote Control Terminal — Spec
 
 ## Goal
@@ -11,7 +15,13 @@ type back — as if I were sitting at that machine's keyboard.
 > - **Terminal model:** Spawn *new* shell sessions through the app (tap `+`
 >   for a new terminal). Not attaching to pre-existing desktop windows.
 > - **Scope:** Several machines (Macs + Linux). The app lists all of them.
-> - **Network:** Local network (LAN) only. No internet / cloud relay.
+> - **Network:** Local network (LAN) is the default and privacy anchor.
+>   (Revised: an opt-in **Cloud Connect** mode — `07-cloud-connect.md` — and an
+>   opt-in **remote tunnel** through an AWS relay — `09-remote-tunnel.md` — were
+>   added later.)
+> - **Users:** the owner pairs their own devices; the owner can also grant
+>   **guests** access to Podman sandboxes ("spaces") on the Mac, with full
+>   audit logging (`11-sandbox-podman.md`, `12-guest-access-and-audit.md`).
 
 ## Is it feasible?
 
@@ -43,7 +53,7 @@ installing on a physical iPhone (see `04-prerequisites.md`).
 
 ```
   ┌─────────────────────────┐         LAN (Wi-Fi)         ┌──────────────────────────┐
-  │   iPhone (SwiftUI app)  │                             │  Mac / Linux machine     │
+  │ iPhone / Mac client app │                             │  Mac / Linux machine     │
   │                         │                             │                          │
   │  ┌───────────────────┐  │   1. Bonjour discovery      │  ┌────────────────────┐  │
   │  │ Discovery         │◄─┼─────  _termctl._tcp  ───────┼─►│ Host Agent (daemon)│  │
@@ -61,11 +71,19 @@ installing on a physical iPhone (see `04-prerequisites.md`).
                                                           └──────────────────────────┘
 ```
 
-Two pieces to build:
+Pieces:
 
 1. **Host Agent** — a small daemon you install on each computer you want to
    control. See `02-host-agent.md`.
 2. **iPhone App** — the SwiftUI client. See `03-iphone-app.md`.
+3. **macOS host app** — the agent with a UI: menu bar, settings, spaces,
+   guests, audit and replay. See `08-macos-app.md`.
+4. **macOS client app** — connect to a host from another Mac (shares code
+   with the iPhone app). See `13-macos-client.md`.
+5. **Relay** (optional) — AWS API Gateway WebSocket relay for access from
+   outside the LAN. See `09-remote-tunnel.md`.
+6. **CLIs** — `termctl share` (share the current terminal, `cli/`) and
+   `termctl-guest` (guest client, `agent/cmd/termctl-guest`).
 
 They speak a small protocol over a TLS WebSocket. See `05-protocol.md`.
 
@@ -77,6 +95,7 @@ They speak a small protocol over a TLS WebSocket. See `05-protocol.md`.
 - The **host agent** running on each computer (a single binary — Go
   recommended, Node alternative).
 - All devices on the **same LAN / Wi‑Fi** with mDNS allowed (most home
-  networks; some corporate/guest networks block it).
+  networks; some corporate/guest networks block it) — or the optional relay.
+- For guest sandboxes: **Podman** with a running `podman machine`.
 
 Full list and gotchas in `04-prerequisites.md`.

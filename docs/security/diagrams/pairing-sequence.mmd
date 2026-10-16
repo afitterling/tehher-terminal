@@ -1,32 +1,37 @@
 sequenceDiagram
     autonumber
-    participant P as iPhone (Termctl)
+    participant P as Client (iPhone / termctl-guest)
     participant M as mDNS / Bonjour
     participant A as Agent (Go)
 
-    Note over A: On start: generate self-signed ECDSA P-256 cert,<br/>6-digit pairing code, load tokens.json
+    Note over A: On start: load/generate self-signed ECDSA P-256 cert,<br/>open a 15-min pairing window, load hashed tokens.json
     A->>M: advertise _termctl._tcp  [TXT: fp, os, version]
     P->>M: browse _termctl._tcp
     M-->>P: service endpoint + fingerprint
 
-    P->>A: TLS 1.2+ handshake  (wss host:7681)
-    Note over P: verify leaf cert SHA-256 == pinned fp<br/>TOFU: trust and store on first connect, strict after
-    P->>A: hello {token?}
-    alt stored token valid (constant-time)
-        A-->>P: hello_ok
-    else no or invalid token
+    P->>A: TLS 1.2+ handshake  (LAN wss, or through the relay stream)
+    Note over P: verify leaf cert SHA-256 == pinned fp<br/>(QR pin, or TOFU on first LAN connect)
+    alt owner with stored token
+        P->>A: hello {token}
+        A-->>P: hello_ok {role: owner}
+    else owner, first time
+        P->>A: hello
         A-->>P: need_pairing
-        Note over P: user enters the 6-digit code from the agent banner
-        P->>A: pair {code}
-        Note over A: constant-time compare code,<br/>mint 192-bit token, persist 0600
-        A-->>P: paired {token}
-        Note over P: store token in Keychain
+        P->>A: pair {code, label}
+        Note over A: window open? rate limit ok?<br/>constant-time compare, mint 192-bit token,<br/>store SHA-256, close window
+        A-->>P: paired {token, role: owner}
+    else guest
+        P->>A: login {username, password, label}
+        Note over A: rate limit, argon2id verify,<br/>enabled + access window, mint short-lived token
+        A-->>P: logged_in {token, spaces, notice, needsConsent}
+        P->>A: consent
+        A-->>P: consent_ok
     end
 
-    P->>A: create_session {cols, rows}
-    Note over A: fork+exec login shell on a PTY
+    P->>A: create_session {cols, rows, space?}
+    Note over A: owner: login shell on a PTY<br/>guest: podman exec in the space + start recording
     A-->>P: session_started {id}
-    loop interactive
+    loop interactive (recorded for guests)
         P->>A: binary [idLen][id][stdin]
         A-->>P: binary [idLen][id][stdout]
     end

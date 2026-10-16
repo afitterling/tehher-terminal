@@ -1,0 +1,26 @@
+# termctl space image: the environment a guest gets. Built by the agent
+# (POST /v1/podman/build-image) as localhost/termctl-space:latest.
+FROM docker.io/library/debian:stable-slim
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      bash bash-completion ca-certificates coreutils curl git less locales \
+      nano procps vim-tiny tini \
+ && rm -rf /var/lib/apt/lists/* \
+ && sed -i 's/^# *en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen && locale-gen
+
+# No setuid/setgid escalation paths inside the space.
+RUN find / -xdev -perm /6000 -type f -exec chmod a-s {} + 2>/dev/null; true
+
+# The guest account. Home is bind-mounted from <sandbox>/<space>/home.
+RUN useradd --uid 1000 --create-home --shell /bin/bash space
+
+# Login notice and timestamped shell history (root-owned, not editable by the
+# guest). The authoritative record is the agent's session recording.
+COPY termctl-profile.sh /etc/profile.d/termctl.sh
+
+ENV LANG=en_US.UTF-8 TERM=xterm-256color
+USER space
+WORKDIR /home/space
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["sleep", "infinity"]
